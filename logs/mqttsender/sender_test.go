@@ -106,6 +106,18 @@ func TestSplitIntoPayloadsShrinksOversizedEntry(t *testing.T) {
 	}
 }
 
+func TestEncodeEntryWithinLimitDropsMessageWhenStillTooLarge(t *testing.T) {
+	// 6 万个控制字符，每个编码成 \u0001 占 6 字节，截到 6 万字节后编码仍约 36 万字节
+	entry := logs.LogEntry{EntryID: "escaped", Message: strings.Repeat("\x01", maxMessageBytes)}
+	encoded, err := encodeEntryWithinLimit(entry, MaxPayloadBytes)
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	if len(encoded) > MaxPayloadBytes || !strings.Contains(string(encoded), droppedMessageText) {
+		t.Fatalf("message not dropped: %d bytes", len(encoded))
+	}
+}
+
 func TestEncodeEntryKeepsHTMLCharacters(t *testing.T) {
 	encoded, err := encodeEntry(logs.LogEntry{Message: "<a> & <b>"})
 	if err != nil || !strings.Contains(string(encoded), "<a> & <b>") {

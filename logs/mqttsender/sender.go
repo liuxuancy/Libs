@@ -38,6 +38,8 @@ const (
 	disconnectQuiesceMilliseconds = 1000
 	// truncatedSuffix 内容被截断时加在末尾的提示
 	truncatedSuffix = "…(已截断)"
+	// droppedMessageText message 截到 6 万字节后编码还超上限时，整段换成这句
+	droppedMessageText = "…(内容过大，已丢弃)"
 )
 
 // ErrNotConnected 当前没连上 MQ，这一批没有发。
@@ -208,10 +210,11 @@ func splitIntoPayloads(entries []logs.LogEntry, maxPayloadBytes int) ([][]byte, 
 }
 
 // encodeEntryWithinLimit 把一条日志编码成 JSON；超过 maxEntryBytes 时先丢掉附加字段、message 截到 6 万字节，
-// 还超就把 message 再对半截，直到放得下。
+// 还超就把 message 整段换成一句说明，不再一点点试。
 func encodeEntryWithinLimit(entry logs.LogEntry, maxEntryBytes int) ([]byte, error) {
 	encoded, err := encodeEntry(entry)
 	if err != nil || len(encoded) <= maxEntryBytes {
+		// 如果编码失败，encodeEntry也会返回nil和err，透传即可
 		return encoded, err
 	}
 
@@ -219,18 +222,20 @@ func encodeEntryWithinLimit(entry logs.LogEntry, maxEntryBytes int) ([]byte, err
 	if len(entry.Attributes) > 0 {
 		entry.Attributes = map[string]any{"_truncated": fmt.Sprintf("这条日志编码后 %d 字节，超过 MQ 单条消息上限，附加字段已丢弃", originalBytes)}
 	}
-	keepMessageBytes := min(len(entry.Message), maxMessageBytes)
-	for {
-		entry.Message = truncateToBytes(entry.Message, keepMessageBytes)
-		encoded, err = encodeEntry(entry)
-		if err != nil || len(encoded) <= maxEntryBytes {
-			return encoded, err
-		}
-		if keepMessageBytes == 0 {
-			return nil, fmt.Errorf("mqttsender: 条目 %s 去掉附加字段、清空内容后仍有 %d 字节，超过上限 %d", entry.EntryID, len(encoded), maxEntryBytes)
-		}
-		keepMessageBytes /= 2
+	// 对消息按上限截断
+	entry.Message = truncateToBytes(entry.Message, maxMessageBytes)
+	encoded, err = encodeEntry(entry)
+	if err != nil || len(encoded) <= maxEntryBytes {
+		return encoded, err
 	}
+
+	// 截到 6 万字节还超，只可能是内容几乎全是要转义的字符（编码后膨胀好几倍），直接丢掉内容
+	entry.Message = droppedMessageText
+	encoded, err = encodeEntry(entry)
+	if err != nil || len(encoded) <= maxEntryBytes {
+		return encoded, err
+	}
+	return nil, fmt.Errorf("mqttsender: 条目 %s 去掉附加字段、丢掉内容后仍有 %d 字节，超过上限 %d", entry.EntryID, len(encoded), maxEntryBytes)
 }
 
 // encodeEntry 编码一条日志。不转义 < > &：默认会转成 6 个字节的 <，日志里这些字符很常见，白白变大。

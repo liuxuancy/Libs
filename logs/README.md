@@ -3,10 +3,12 @@
 基于 Go 标准库 `log/slog` 的日志包：打日志时自动带上 logid 等请求级字段；配了日志平台就自动抄送一份过去；也可以挂一个收集器，把日志攒成一批交给自己的发送器（写库、推送到 MQ）。日志平台那一边用它接收日志。附带两个 Gin 中间件。
 
 ```bash
-go get github.com/liuxuancy/Libs/logs@logs/v0.2.0
+go get github.com/liuxuancy/Libs/logs@v0.2.0
 ```
 
-`Libs` 仓库里每个子目录是一个独立的 go module，版本标签带目录前缀，例如 `logs/v0.2.0`（v0.2.0 新增了 `logs.Init` 一步配置、抄送到日志平台，以及给日志平台用的 `logs.ReadIngestRequest` 接收）。仓库还没公开时，引用方要设置 `GOPRIVATE=github.com/liuxuancy/*`。
+`Libs` 仓库里每个子目录是一个独立的 go module：**git 标签带目录前缀**（`logs/v0.2.0`），**`go get` 写不带前缀的版本号**（`@v0.2.0`），
+模块路径里已经有 `logs` 了，写成 `@logs/v0.2.0` 会报 `disallowed version string`。
+v0.2.0 新增了 `logs.Init` 一步配置、抄送到日志平台，以及给日志平台用的 `logs.ReadIngestRequest` 接收。仓库还没公开时，引用方要设置 `GOPRIVATE=github.com/liuxuancy/*`。
 
 ## 基本用法
 
